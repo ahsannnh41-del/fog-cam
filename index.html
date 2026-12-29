@@ -17,6 +17,8 @@
         .viewport{position:relative;flex:1;background:#000;display:flex;justify-content:center;align-items:center;overflow:hidden;touch-action:none}
         video{display:none}
         canvas{width:100%;height:100%;object-fit:cover}
+        .start-btn{position:absolute;padding:12px 20px;border:none;border-radius:10px;background:#00e5ff;color:#000;font-weight:800;font-size:14px;cursor:pointer;z-index:15;display:none}
+        .start-btn.show{display:block}
         .grid-overlay{position:absolute;inset:0;pointer-events:none;display:none;background-image:linear-gradient(to right,rgba(0,229,255,.22) 1px,transparent 1px),linear-gradient(to bottom,rgba(0,229,255,.22) 1px,transparent 1px);background-size:33.33% 33.33%}
         .grid-overlay.show{display:block}
         .split-line{position:absolute;top:0;bottom:0;width:2px;background:#00e5ff;left:50%;display:none;pointer-events:none;box-shadow:0 0 10px rgba(0,229,255,.8)}
@@ -62,6 +64,7 @@
     <div class="viewport" id="viewport">
         <video id="video" autoplay playsinline muted></video>
         <canvas id="canvas"></canvas>
+        <button class="start-btn" id="startBtn" onclick="openCam(facing)">Tap to Start Camera</button>
         <div class="grid-overlay" id="gridOverlay"></div>
         <div class="split-line" id="splitLine"><div class="split-knob">↔</div></div>
         <div class="overlay-badge" id="badgeText">ORIGINAL VIEW</div>
@@ -85,7 +88,7 @@
             <div class="slider-group"><label>Fog Cut <span id="valFog">25</span></label><input type="range" id="fogCut" min="0" max="85" value="25"></div>
             <div class="slider-group"><label>Sharpness <span id="valSharp">35%</span></label><input type="range" id="sharp" min="0" max="100" value="35"></div>
             <div class="slider-group"><label>Zoom <span id="valZoom">1.0x</span></label><input type="range" id="zoom" min="1" max="4" step="0.1" value="1"></div>
-            <div class="slider-group"><label>Res Scale <span id="valScale">0.75x</span></label><input type="range" id="scale" min="0.35" max="1" step="0.05" value="0.75"></div>
+            <div class="slider-group"><label>Res Scale <span id="valScale">0.50x</span></label><input type="range" id="scale" min="0.25" max="1" step="0.05" value="0.5"></div>
         </div>
 
         <div class="action-grid">
@@ -97,9 +100,10 @@
             <button class="btn-action" onclick="switchCamera()"><span class="icon">🔄</span>Flip</button>
         </div>
 
-        <div class="action-grid" style="grid-template-columns:repeat(5,1fr)">
+        <div class="action-grid" style="grid-template-columns:repeat(6,1fr)">
+            <button class="btn-action" id="btnPixel" onclick="togglePixelAI()"><span class="icon">🧠</span>AI Pix</button>
             <button class="btn-action" id="btnGrid" onclick="toggleGrid()"><span class="icon">📐</span>Grid</button>
-            <button class="btn-action" id="btnCompare"><span class="icon">👁</span>Hold Orig</button>
+            <button class="btn-action" id="btnCompare"><span class="icon">👁</span>Orig</button>
             <button class="btn-action" onclick="toggleFullscreen()"><span class="icon">⛶</span>Full</button>
             <button class="btn-action" onclick="openGallery()"><span class="icon">🗂</span>Gallery</button>
             <button class="btn-action" onclick="resetAll()"><span class="icon">↺</span>Reset</button>
@@ -117,10 +121,11 @@
     <script>
         const video = document.getElementById('video');
         const canvas = document.getElementById('canvas');
-        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        const ctx = canvas.getContext('2d');
         const workCanvas = document.createElement('canvas');
-        const workCtx = workCanvas.getContext('2d', { willReadFrequently: true });
+        const workCtx = workCanvas.getContext('2d');
 
+        const startBtn = document.getElementById('startBtn');
         const statusText = document.getElementById('statusText');
         const fpsText = document.getElementById('fpsText');
         const badgeText = document.getElementById('badgeText');
@@ -142,6 +147,7 @@
         const btnFreeze = document.getElementById('btnFreeze');
         const btnSplit = document.getElementById('btnSplit');
         const btnGrid = document.getElementById('btnGrid');
+        const btnPixel = document.getElementById('btnPixel');
         const btnCompare = document.getElementById('btnCompare');
 
         let facing = 'environment';
@@ -150,19 +156,15 @@
         let showOriginal = false;
         let isFrozen = false;
         let isSplit = false;
+        let usePixelAI = false;
         let splitPos = 0.5;
         let torchOn = false;
 
-        let mediaRecorder = null;
-        let recordedChunks = [];
-        let isRecording = false;
-        let captures = [];
-        let frames = 0;
-        let lastFpsTime = performance.now();
+        let mediaRecorder = null, recordedChunks = [], isRecording = false;
+        let captures = [], frames = 0, lastFpsTime = performance.now();
 
         function showToast(msg) {
-            toast.innerText = msg;
-            toast.classList.add('show');
+            toast.innerText = msg; toast.classList.add('show');
             clearTimeout(showToast._t);
             showToast._t = setTimeout(() => toast.classList.remove('show'), 1600);
         }
@@ -180,31 +182,24 @@
 
         async function openCam(mode) {
             facing = mode || facing;
+            startBtn.classList.remove('show');
             try {
                 if (stream) stream.getTracks().forEach(t => t.stop());
-                torchOn = false;
-                btnTorch.classList.remove('torch-on');
-                statusText.innerText = '● Asking...';
-                statusText.style.color = '#facc15';
+                torchOn = false; btnTorch.classList.remove('torch-on');
+                statusText.innerText = '● Asking...'; statusText.style.color = '#facc15';
 
-                stream = await navigator.mediaDevices.getUserMedia({
-                    video: { facingMode: facing },
-                    audio: false
-                });
+                stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing }, audio: false });
                 video.srcObject = stream;
                 await video.play();
-                statusText.innerText = '● Live';
-                statusText.style.color = '#00ff88';
+                statusText.innerText = '● Live'; statusText.style.color = '#00ff88';
             } catch (err) {
-                statusText.innerText = '● ' + (err.name || 'Error');
-                statusText.style.color = '#ff4444';
+                statusText.innerText = '● ' + (err.name || 'Error'); statusText.style.color = '#ff4444';
+                startBtn.classList.add('show');
                 showToast(err.message || 'Camera error');
             }
         }
 
-        function switchCamera() {
-            openCam(facing === 'environment' ? 'user' : 'environment');
-        }
+        function switchCamera() { openCam(facing === 'environment' ? 'user' : 'environment'); }
 
         async function toggleTorch() {
             if (!stream) return;
@@ -236,9 +231,15 @@
             updateLabels();
         }
 
+        function togglePixelAI() {
+            usePixelAI = !usePixelAI;
+            btnPixel.classList.toggle('active', usePixelAI);
+            showToast(usePixelAI ? 'Pixel AI ON (lower FPS)' : 'Fast GPU mode ON');
+        }
+
         function resetAll() {
-            zoomInput.value = 1; scaleInput.value = 0.75; isFrozen = false;
-            btnFreeze.classList.remove('active');
+            zoomInput.value = 1; scaleInput.value = 0.5; isFrozen = false; usePixelAI = false;
+            btnFreeze.classList.remove('active'); btnPixel.classList.remove('active');
             setMode('dehaze', document.querySelector('.modes button'));
             showToast('Reset done');
         }
@@ -261,10 +262,8 @@
 
         const origOn = e => { e.preventDefault(); showOriginal = true; badgeText.style.display = 'block'; };
         const origOff = e => { e.preventDefault(); showOriginal = false; badgeText.style.display = 'none'; };
-        btnCompare.addEventListener('mousedown', origOn);
-        btnCompare.addEventListener('mouseup', origOff);
-        btnCompare.addEventListener('mouseleave', origOff);
-        btnCompare.addEventListener('touchstart', origOn);
+        btnCompare.addEventListener('mousedown', origOn); btnCompare.addEventListener('mouseup', origOff);
+        btnCompare.addEventListener('mouseleave', origOff); btnCompare.addEventListener('touchstart', origOn);
         btnCompare.addEventListener('touchend', origOff);
 
         function toggleFullscreen() {
@@ -280,8 +279,7 @@
             const g = document.getElementById('galleryGrid');
             g.innerHTML = captures.length ? '' : '<p style="color:#94a3b8">No captures yet.</p>';
             captures.forEach(item => {
-                const c = document.createElement('div');
-                c.className = 'thumb-card';
+                const c = document.createElement('div'); c.className = 'thumb-card';
                 const m = item.type === 'video' ? `<video src="${item.url}" controls muted></video>` : `<img src="${item.url}">`;
                 c.innerHTML = `${m}<a href="${item.url}" download="${item.downloadName}">Download</a>`;
                 g.appendChild(c);
@@ -291,8 +289,7 @@
         function closeGallery() { document.getElementById('galleryDrawer').classList.remove('open'); }
 
         function takeSnapshot() {
-            const url = canvas.toDataURL('image/png');
-            const name = `fog-vision-${Date.now()}.png`;
+            const url = canvas.toDataURL('image/png'), name = `fog-vision-${Date.now()}.png`;
             addCapture('image', url, name);
             const a = document.createElement('a'); a.href = url; a.download = name; a.click();
             showToast('Snapshot saved');
@@ -308,35 +305,19 @@
                 mediaRecorder.ondataavailable = e => { if (e.data.size > 0) recordedChunks.push(e.data); };
                 mediaRecorder.onstop = () => {
                     const blob = new Blob(recordedChunks, { type: 'video/webm' });
-                    const url = URL.createObjectURL(blob);
-                    const name = `fog-vision-${Date.now()}.webm`;
+                    const url = URL.createObjectURL(blob), name = `fog-vision-${Date.now()}.webm`;
                     addCapture('video', url, name);
                     const a = document.createElement('a'); a.href = url; a.download = name; a.click();
                     showToast('Video saved');
                 };
-                mediaRecorder.start();
-                isRecording = true; btnRec.classList.add('rec-active');
+                mediaRecorder.start(); isRecording = true; btnRec.classList.add('rec-active');
                 btnRec.innerHTML = '<span class="icon">⏹</span>Stop'; recDot.style.display = 'inline-block';
             } else {
-                mediaRecorder.stop();
-                isRecording = false; btnRec.classList.remove('rec-active');
+                mediaRecorder.stop(); isRecording = false; btnRec.classList.remove('rec-active');
                 btnRec.innerHTML = '<span class="icon">🎥</span>Rec'; recDot.style.display = 'none';
             }
         }
 
-        function thermalMap(r, g, b) {
-            const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-            if (lum < 0.25) return [lum * 120, 0, lum * 400];
-            if (lum < 0.55) return [(lum - 0.25) * 800, 0, 180 - (lum - 0.25) * 400];
-            if (lum < 0.8)  return [255, (lum - 0.55) * 900, 0];
-            return [255, 255, (lum - 0.8) * 1200];
-        }
-
         function draw(now) {
             frames++;
-            if (now - lastFpsTime >= 1000) { fpsText.innerText = frames + ' FPS'; frames = 0; lastFpsTime = now; }
-
-            if (video.readyState >= 2 && video.videoWidth > 0 && !isFrozen) {
-                const vw = video.videoWidth, vh = video.videoHeight;
-                const sc = parseFloat(scaleInput.value);
-                const w =
+            if (now - lastFpsTime >= 1000) { fpsText.innerText = frames + ' FPS'; frames = 0; lastFpsTime = now;
