@@ -64,6 +64,10 @@
         }
         .status {
             color: #00ff88;
+            max-width: 150px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
         }
         .viewport {
             position: relative;
@@ -83,6 +87,36 @@
             height: 100%;
             object-fit: cover;
         }
+        .cam-fallback {
+            position: absolute;
+            inset: 0;
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            padding: 20px;
+            text-align: center;
+            background: rgba(9, 12, 18, 0.92);
+            z-index: 15;
+        }
+        .cam-fallback.show {
+            display: flex;
+        }
+        .cam-fallback p {
+            font-size: 13px;
+            color: #cbd5e1;
+            max-width: 320px;
+        }
+        .cam-fallback button {
+            padding: 9px 16px;
+            border: none;
+            border-radius: 8px;
+            background: #00e5ff;
+            color: #000;
+            font-weight: 700;
+            cursor: pointer;
+        }
         .grid-overlay {
             position: absolute;
             inset: 0;
@@ -93,9 +127,7 @@
                 linear-gradient(to bottom, rgba(0, 229, 255, 0.22) 1px, transparent 1px);
             background-size: 33.33% 33.33%;
         }
-        .grid-overlay.show {
-            display: block;
-        }
+        .grid-overlay.show { display: block; }
         .split-line {
             position: absolute;
             top: 0;
@@ -107,9 +139,7 @@
             pointer-events: none;
             box-shadow: 0 0 10px rgba(0, 229, 255, 0.8);
         }
-        .split-line.show {
-            display: block;
-        }
+        .split-line.show { display: block; }
         .split-knob {
             position: absolute;
             top: 50%;
@@ -152,10 +182,9 @@
             transition: opacity 0.25s;
             pointer-events: none;
             white-space: nowrap;
+            z-index: 25;
         }
-        .toast.show {
-            opacity: 1;
-        }
+        .toast.show { opacity: 1; }
         .controls {
             background: #111722;
             padding: 8px 10px 12px;
@@ -171,9 +200,7 @@
             border-bottom: 1px solid #202a3d;
             scrollbar-width: none;
         }
-        .modes::-webkit-scrollbar {
-            display: none;
-        }
+        .modes::-webkit-scrollbar { display: none; }
         .modes button {
             flex: 0 0 auto;
             padding: 6px 11px;
@@ -232,28 +259,11 @@
             align-items: center;
             gap: 2px;
         }
-        .btn-action span.icon {
-            font-size: 14px;
-        }
-        .btn-action.active {
-            background: #00e5ff;
-            color: #000;
-            border-color: #00e5ff;
-        }
-        .btn-action.torch-on {
-            background: #eab308;
-            color: #000;
-            border-color: #eab308;
-        }
-        .btn-action.rec-active {
-            background: #ef4444;
-            color: #fff;
-            border-color: #ef4444;
-        }
-        .btn-action.primary {
-            background: #2563eb;
-            border-color: #3b82f6;
-        }
+        .btn-action span.icon { font-size: 14px; }
+        .btn-action.active { background: #00e5ff; color: #000; border-color: #00e5ff; }
+        .btn-action.torch-on { background: #eab308; color: #000; border-color: #eab308; }
+        .btn-action.rec-active { background: #ef4444; color: #fff; border-color: #ef4444; }
+        .btn-action.primary { background: #2563eb; border-color: #3b82f6; }
         .drawer {
             display: none;
             position: fixed;
@@ -264,20 +274,9 @@
             padding: 16px;
             gap: 12px;
         }
-        .drawer.open {
-            display: flex;
-        }
-        .drawer-head {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-        }
-        .drawer-grid {
-            display: grid;
-            grid-template-columns: repeat(2, 1fr);
-            gap: 10px;
-            overflow-y: auto;
-        }
+        .drawer.open { display: flex; }
+        .drawer-head { display: flex; justify-content: space-between; align-items: center; }
+        .drawer-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; overflow-y: auto; }
         .thumb-card {
             background: #131a26;
             border: 1px solid #28354d;
@@ -288,22 +287,8 @@
             flex-direction: column;
             gap: 6px;
         }
-        .thumb-card img, .thumb-card video {
-            display: block;
-            width: 100%;
-            height: 130px;
-            object-fit: cover;
-            border-radius: 5px;
-        }
-        .thumb-card a {
-            text-align: center;
-            background: #2563eb;
-            color: #fff;
-            text-decoration: none;
-            font-size: 11px;
-            padding: 5px;
-            border-radius: 5px;
-        }
+        .thumb-card img, .thumb-card video { display: block; width: 100%; height: 130px; object-fit: cover; border-radius: 5px; }
+        .thumb-card a { text-align: center; background: #2563eb; color: #fff; text-decoration: none; font-size: 11px; padding: 5px; border-radius: 5px; }
     </style>
 </head>
 <body>
@@ -319,6 +304,10 @@
     <div class="viewport" id="viewport">
         <video id="video" autoplay playsinline muted></video>
         <canvas id="canvas"></canvas>
+        <div class="cam-fallback" id="camFallback">
+            <p id="fallbackMsg">Camera permission ya device stream start nahi ho saka.</p>
+            <button onclick="startCamera(true)">Retry Camera</button>
+        </div>
         <div class="grid-overlay" id="gridOverlay"></div>
         <div class="split-line" id="splitLine"><div class="split-knob">↔</div></div>
         <div class="overlay-badge" id="badgeText">ORIGINAL VIEW</div>
@@ -364,42 +353,20 @@
         </div>
 
         <div class="action-grid">
-            <button class="btn-action" id="btnTorch" onclick="toggleTorch()">
-                <span class="icon">🔦</span>Torch
-            </button>
-            <button class="btn-action primary" id="btnRec" onclick="toggleRecording()">
-                <span class="icon">🎥</span>Rec
-            </button>
-            <button class="btn-action" onclick="takeSnapshot()">
-                <span class="icon">📸</span>Shot
-            </button>
-            <button class="btn-action" id="btnFreeze" onclick="toggleFreeze()">
-                <span class="icon">⏸</span>Freeze
-            </button>
-            <button class="btn-action" id="btnSplit" onclick="toggleSplit()">
-                <span class="icon">🌗</span>Split
-            </button>
-            <button class="btn-action" onclick="switchCamera()">
-                <span class="icon">🔄</span>Flip
-            </button>
+            <button class="btn-action" id="btnTorch" onclick="toggleTorch()"><span class="icon">🔦</span>Torch</button>
+            <button class="btn-action primary" id="btnRec" onclick="toggleRecording()"><span class="icon">🎥</span>Rec</button>
+            <button class="btn-action" onclick="takeSnapshot()"><span class="icon">📸</span>Shot</button>
+            <button class="btn-action" id="btnFreeze" onclick="toggleFreeze()"><span class="icon">⏸</span>Freeze</button>
+            <button class="btn-action" id="btnSplit" onclick="toggleSplit()"><span class="icon">🌗</span>Split</button>
+            <button class="btn-action" onclick="switchCamera()"><span class="icon">🔄</span>Flip</button>
         </div>
 
         <div class="action-grid" style="grid-template-columns: repeat(5, 1fr);">
-            <button class="btn-action" id="btnGrid" onclick="toggleGrid()">
-                <span class="icon">📐</span>Grid
-            </button>
-            <button class="btn-action" id="btnCompare">
-                <span class="icon">👁</span>Hold Orig
-            </button>
-            <button class="btn-action" onclick="toggleFullscreen()">
-                <span class="icon">⛶</span>Full
-            </button>
-            <button class="btn-action" onclick="openGallery()">
-                <span class="icon">🗂</span>Gallery
-            </button>
-            <button class="btn-action" onclick="resetAll()">
-                <span class="icon">↺</span>Reset
-            </button>
+            <button class="btn-action" id="btnGrid" onclick="toggleGrid()"><span class="icon">📐</span>Grid</button>
+            <button class="btn-action" id="btnCompare"><span class="icon">👁</span>Hold Orig</button>
+            <button class="btn-action" onclick="toggleFullscreen()"><span class="icon">⛶</span>Full</button>
+            <button class="btn-action" onclick="openGallery()"><span class="icon">🗂</span>Gallery</button>
+            <button class="btn-action" onclick="resetAll()"><span class="icon">↺</span>Reset</button>
         </div>
     </div>
 
@@ -424,6 +391,8 @@
         const recDot = document.getElementById('recDot');
         const toast = document.getElementById('toast');
         const viewport = document.getElementById('viewport');
+        const camFallback = document.getElementById('camFallback');
+        const fallbackMsg = document.getElementById('fallbackMsg');
         const gridOverlay = document.getElementById('gridOverlay');
         const splitLine = document.getElementById('splitLine');
 
@@ -477,33 +446,70 @@
             el.addEventListener('input', updateLabels);
         });
 
-        async function startCamera() {
+        async function getStreamWithFallback() {
+            const tries = [
+                { video: { facingMode: { ideal: currentFacingMode }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false },
+                { video: { facingMode: currentFacingMode }, audio: false },
+                { video: true, audio: false }
+            ];
+            let lastErr = null;
+            for (const c of tries) {
+                try {
+                    return await navigator.mediaDevices.getUserMedia(c);
+                } catch (e) {
+                    lastErr = e;
+                }
+            }
+            throw lastErr || new Error('Camera unavailable');
+        }
+
+        async function startCamera(userInitiated = false) {
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                statusText.innerText = '● No MediaAPI';
+                statusText.style.color = '#ff4444';
+                fallbackMsg.innerText = 'Is browser mein camera API supported nahi hai.';
+                camFallback.classList.add('show');
+                return;
+            }
+
             if (currentStream) {
                 currentStream.getTracks().forEach(track => track.stop());
             }
             torchOn = false;
             btnTorch.classList.remove('torch-on');
+            camFallback.classList.remove('show');
+            statusText.innerText = '● Requesting...';
+            statusText.style.color = '#facc15';
+
             try {
-                currentStream = await navigator.mediaDevices.getUserMedia({
-                    video: {
-                        facingMode: currentFacingMode,
-                        width: { ideal: 1280 },
-                        height: { ideal: 720 }
-                    },
-                    audio: false
-                });
+                currentStream = await getStreamWithFallback();
                 video.srcObject = currentStream;
+
+                await new Promise((resolve) => {
+                    if (video.readyState >= 2) return resolve();
+                    video.onloadedmetadata = resolve;
+                    setTimeout(resolve, 1500);
+                });
+
+                await video.play().catch(() => {});
                 statusText.innerText = '● Live';
                 statusText.style.color = '#00ff88';
             } catch (err) {
-                statusText.innerText = '● Camera Error';
+                const name = err?.name || 'Error';
+                statusText.innerText = `● ${name}`;
                 statusText.style.color = '#ff4444';
+                fallbackMsg.innerText =
+                    name === 'NotAllowedError'
+                        ? 'Chrome site settings mein Camera permission Allow karein, phir Retry dabayein.'
+                        : `Camera start nahi hua (${name}). Retry dabayein ya dusra camera try karein.`;
+                camFallback.classList.add('show');
+                if (userInitiated) showToast(name);
             }
         }
 
         function switchCamera() {
             currentFacingMode = currentFacingMode === 'environment' ? 'user' : 'environment';
-            startCamera();
+            startCamera(true);
         }
 
         async function toggleTorch() {
@@ -511,7 +517,7 @@
             const track = currentStream.getVideoTracks()[0];
             const caps = track.getCapabilities ? track.getCapabilities() : {};
             if (!caps.torch) {
-                showToast('Torch not supported on this camera');
+                showToast('Torch not supported');
                 return;
             }
             try {
@@ -519,63 +525,4 @@
                 await track.applyConstraints({ advanced: [{ torch: torchOn }] });
                 btnTorch.classList.toggle('torch-on', torchOn);
             } catch (e) {
-                showToast('Torch toggle failed');
-            }
-        }
-
-        function setMode(mode, btn) {
-            currentMode = mode;
-            document.querySelectorAll('.modes button').forEach(b => b.classList.remove('active'));
-            if (btn) btn.classList.add('active');
-
-            const presets = {
-                normal:  [100, 100, 0,  0],
-                dehaze:  [185, 88,  25, 35],
-                heavy:   [270, 72,  50, 65],
-                amber:   [210, 92,  30, 40],
-                edge:    [260, 100, 35, 90],
-                night:   [220, 125, 20, 45],
-                thermal: [230, 105, 25, 30]
-            };
-            const [c, b, f, s] = presets[mode] || presets.dehaze;
-            contrastInput.value = c;
-            brightnessInput.value = b;
-            fogCutInput.value = f;
-            sharpInput.value = s;
-            updateLabels();
-        }
-
-        function resetAll() {
-            zoomInput.value = 1;
-            scaleInput.value = 0.6;
-            isFrozen = false;
-            btnFreeze.classList.remove('active');
-            setMode('dehaze', document.querySelector('.modes button'));
-            showToast('Settings reset');
-        }
-
-        function toggleFreeze() {
-            isFrozen = !isFrozen;
-            btnFreeze.classList.toggle('active', isFrozen);
-            showToast(isFrozen ? 'Frame frozen' : 'Live resumed');
-        }
-
-        function toggleGrid() {
-            gridOverlay.classList.toggle('show');
-            btnGrid.classList.toggle('active');
-        }
-
-        function toggleSplit() {
-            isSplit = !isSplit;
-            splitLine.classList.toggle('show', isSplit);
-            btnSplit.classList.toggle('active', isSplit);
-            showToast(isSplit ? 'Drag on video to move split' : 'Split off');
-        }
-
-        function updateSplitFromPointer(clientX) {
-            if (!isSplit) return;
-            const rect = viewport.getBoundingClientRect();
-            splitPos = Math.max(0.08, Math.min(0.92, (clientX - rect.left) / rect.width));
-            splitLine.style.left = (splitPos * 100) + '%';
-        }
-        viewport.addEventL
+            
