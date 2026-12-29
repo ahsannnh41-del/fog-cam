@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Fog Vision Cam - Real-Time Dehaze</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        body {
+            background-color: #0b0e14;
+            color: #ffffff;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            overflow: hidden;
+        }
+        header {
+            padding: 12px 16px;
+            background: #131924;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid #222b3d;
+            z-index: 10;
+        }
+        header h1 {
+            font-size: 16px;
+            color: #00e5ff;
+            letter-spacing: 0.5px;
+        }
+        .status {
+            font-size: 12px;
+            color: #00ff88;
+        }
+        .viewport {
+            position: relative;
+            flex: 1;
+            background: #000;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            overflow: hidden;
+        }
+        video {
+            display: none; /* Hidden raw feed, processed on canvas */
+        }
+        canvas {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+        .controls {
+            background: #131924;
+            padding: 12px 16px;
+            border-top: 1px solid #222b3d;
+            z-index: 10;
+        }
+        .modes {
+            display: flex;
+            gap: 8px;
+            overflow-x: auto;
+            padding-bottom: 10px;
+            margin-bottom: 10px;
+            border-bottom: 1px solid #222b3d;
+        }
+        .modes button {
+            flex: 0 0 auto;
+            padding: 8px 14px;
+            border: 1px solid #2b3850;
+            background: #1a2232;
+            color: #cbd5e1;
+            border-radius: 6px;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .modes button.active {
+            background: #00e5ff;
+            color: #000;
+            border-color: #00e5ff;
+        }
+        .sliders {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px 16px;
+            margin-bottom: 10px;
+        }
+        .slider-group {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+        .slider-group label {
+            font-size: 11px;
+            color: #94a3b8;
+            display: flex;
+            justify-content: space-between;
+        }
+        input[type="range"] {
+            width: 100%;
+            accent-color: #00e5ff;
+        }
+        .action-bar {
+            display: flex;
+            gap: 10px;
+        }
+        .btn-action {
+            flex: 1;
+            padding: 10px;
+            border: none;
+            border-radius: 6px;
+            font-size: 13px;
+            font-weight: bold;
+            cursor: pointer;
+            background: #2563eb;
+            color: white;
+        }
+        .btn-action.secondary {
+            background: #334155;
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>FOG VISION CAM</h1>
+        <span class="status" id="statusText">● Starting Camera...</span>
+    </header>
+
+    <div class="viewport">
+        <video id="video" autoplay playsinline muted></video>
+        <canvas id="canvas"></canvas>
+    </div>
+
+    <div class="controls">
+        <!-- Quick Modes -->
+        <div class="modes">
+            <button class="active" onclick="setMode('dehaze', this)">Clear Dehaze</button>
+            <button onclick="setMode('heavy', this)">Heavy Fog</button>
+            <button onclick="setMode('amber', this)">Yellow Cut</button>
+            <button onclick="setMode('edge', this)">Road Outline</button>
+            <button onclick="setMode('normal', this)">Normal</button>
+        </div>
+
+        <!-- Fine Tuning Sliders -->
+        <div class="sliders">
+            <div class="slider-group">
+                <label>Dehaze / Contrast <span id="valContrast">180%</span></label>
+                <input type="range" id="contrast" min="100" max="350" value="180">
+            </div>
+            <div class="slider-group">
+                <label>Brightness <span id="valBright">85%</span></label>
+                <input type="range" id="brightness" min="40" max="150" value="85">
+            </div>
+            <div class="slider-group">
+                <label>Color / Saturate <span id="valSat">130%</span></label>
+                <input type="range" id="saturate" min="0" max="250" value="130">
+            </div>
+            <div class="slider-group">
+                <label>Fog Cut Level <span id="valGamma">20</span></label>
+                <input type="range" id="fogCut" min="0" max="80" value="20">
+            </div>
+        </div>
+
+        <div class="action-bar">
+            <button class="btn-action" onclick="switchCamera()">🔄 Switch Camera</button>
+            <button class="btn-action secondary" onclick="toggleCompare()">👁 Hold Original</button>
+        </div>
+    </div>
+
+    <script>
+        const video = document.getElementById('video');
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        const statusText = document.getElementById('statusText');
+
+        const contrastInput = document.getElementById('contrast');
+        const brightnessInput = document.getElementById('brightness');
+        const saturateInput = document.getElementById('saturate');
+        const fogCutInput = document.getElementById('fogCut');
+
+        let currentFacingMode = 'environment'; // Back camera default
+        let currentStream = null;
+        let currentMode = 'dehaze';
+        let showOriginal = false;
+
+        // Update labels
+        function updateLabels() {
+            document.getElementById('valContrast').innerText = contrastInput.value + '%';
+            document.getElementById('valBright').innerText = brightnessInput.value + '%';
+            document.getElementById('valSat').innerText = saturateInput.value + '%';
+            document.getElementById('valGamma').innerText = fogCutInput.value;
+        }
+        [contrastInput, brightnessInput, saturateInput, fogCutInput].forEach(el => {
+            el.addEventListener('input', updateLabels);
+        });
+
+        // Start Camera
+        async function startCamera() {
+            if (currentStream) {
+                currentStream.getTracks().forEach(track => track.stop());
+            }
+            try {
+                currentStream = await navigator.mediaDevices.getUserMedia({
+                    video: {
+                        facingMode: currentFacingMode,
+                        width: { ideal: 1280 },
+                        height: { ideal: 720 }
+                    },
+                    audio: false
+                });
+                video.srcObject = currentStream;
+                statusText.innerText = '● Live';
+                statusText.style.color = '#00ff88';
+            } catch (err) {
+                statusText.innerText = '● Camera Error (Use HTTPS)';
+                statusText.style.color = '#ff4444';
+                console.error(err);
+            }
+        }
+
+        function switchCamera() {
+            currentFacingMode = currentFacingMode === 'environment' ? 'user' : 'environment';
+            startCamera();
+        }
+
+        function setMode(mode, btn) {
+            currentMode = mode;
+            document.querySelectorAll('.modes button').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+
+            if (mode === 'normal') {
+                contrastInput.value = 100;
+                brightnessInput.value = 100;
+                saturateInput.value = 100;
+                fogCutInput.value = 0;
+            } else if (mode === 'dehaze') {
+                contrastInput.value = 180;
+                brightnessInput.value = 85;
+                saturateInput.value = 130;
+                fogCutInput.value = 20;
+            } else if (mode === 'heavy') {
+                contrastInput.value = 260;
+                brightnessInput.value = 70;
+                saturateInput.value = 160;
+                fogCutInput.value = 45;
+            } else if (mode === 'amber') {
+                contrastInput.value = 200;
+                brightnessInput.value = 90;
+                saturateInput.value = 110;
+                fogCutInput.value = 25;
+            } else if (mode === 'edge') {
+                contrastInput.value = 250;
+                brightnessInput.value = 100;
+                saturateInput.value = 0;
+                fogCutInput.value = 30;
+            }
+            updateLabels();
+        }
+
+        function toggleCompare() {
+            showOriginal = !showOriginal;
+        }
+
+        // Real-time Pixel Processing Loop
+        function processFrame() {
+            if (video.readyState === video.HAVE_ENOUGH_DATA) {
+                canvas.width = video.videoWidth;
+                canvas.height = video.videoHeight;
+
+                if (showOriginal || currentMode === 'normal') {
+                    ctx.filter = 'none';
+                    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+                } else {
+                    // Apply CSS hardware filters first for speed
+                    let c = contrastInput.value;
+                    let b = brightnessInput.value;
+                    let s = saturateInput.value;
+                    let extra = '';
+                    if (currentMode === 'amber') extra = ' sepia(45%) hue-rotate(-10deg)';
+                    if (currentMode === 'edge') extra = ' grayscale(100%) invert(10%)';
+
+                    ctx.filter = `contrast(${c}%) brightness(${b}%) saturate(${s}%)${extra}`;
+                    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+                    // Pixel-level Fog Cut (Dark Channel subtraction approximation)
+                    let cut = parseInt(fogCutInput.value);
+                    if (cut > 0) {
+                        let imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                        let data = imageData.data;
+                        let factor = 255 / (255 - cut);
+
+                        for (let i = 0; i < data.length; i += 4) {
+                            // Stretch dark/mid tones and suppress milky white fog haze
+                            data[i]     = Math.max(0, Math.min(255, (data[i] - cut) * factor));     // Red
+                            data[i + 1] = Math.max(0, Math.min(255, (data[i + 1] - cut) * factor)); // Green
+                            data[i + 2] = Math.max(0, Math.min(255, (data[i + 2] - cut) * factor)); // Blue
+                        }
+                        ctx.putImageData(imageData, 0, 0);
+                    }
+                }
+            }
+            requestAnimationFrame(processFrame);
+        }
+
+        video.addEventListener('play', () => {
+            requestAnimationFrame(processFrame);
+        });
+
+        startCamera();
+    </script>
+</body>
+</html>
