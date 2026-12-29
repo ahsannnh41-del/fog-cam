@@ -3,109 +3,340 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Fog Vision Cam Fix</title>
+    <title>Fog Vision Cam Ultra</title>
     <style>
-        *{box-sizing:border-box;margin:0;padding:0;font-family:system-ui,sans-serif}
+        *{box-sizing:border-box;margin:0;padding:0;font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif;-webkit-tap-highlight-color:transparent}
         body{background:#090c12;color:#fff;display:flex;flex-direction:column;height:100dvh;overflow:hidden}
-        header{padding:10px 12px;background:#111722;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #222d42}
-        .status{font-size:12px;color:#facc15}
-        .viewport{position:relative;flex:1;background:#000;overflow:hidden}
-        video,canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-        canvas{pointer-events:none}
-        .diag{position:absolute;top:10px;left:10px;right:10px;background:rgba(0,0,0,.78);border:1px solid #334155;border-radius:8px;padding:8px 10px;font-size:11px;color:#e2e8f0;z-index:10;word-break:break-word}
-        .bar{background:#111722;padding:10px;display:flex;gap:8px;flex-wrap:wrap;border-top:1px solid #222d42}
-        button{flex:1;min-width:90px;padding:10px;border:none;border-radius:8px;font-weight:700;cursor:pointer;background:#00e5ff;color:#000}
-        button.sec{background:#1e293b;color:#fff;border:1px solid #334155}
+        header{padding:8px 12px;background:#111722;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #202a3d;z-index:20}
+        header h1{font-size:14px;color:#00e5ff;letter-spacing:.5px;display:flex;align-items:center;gap:8px}
+        .rec-dot{width:9px;height:9px;background:#ff3b30;border-radius:50%;display:none;animation:blink 1s infinite}
+        @keyframes blink{0%,100%{opacity:1}50%{opacity:.2}}
+        .meta{display:flex;align-items:center;gap:8px;font-size:11px}
+        .fps{background:#1a2436;color:#94a3b8;padding:2px 6px;border-radius:4px;font-variant-numeric:tabular-nums}
+        .status{color:#00ff88}
+        .viewport{position:relative;flex:1;background:#000;display:flex;justify-content:center;align-items:center;overflow:hidden;touch-action:none}
+        video{display:none}
+        canvas{width:100%;height:100%;object-fit:cover}
+        .grid-overlay{position:absolute;inset:0;pointer-events:none;display:none;background-image:linear-gradient(to right,rgba(0,229,255,.22) 1px,transparent 1px),linear-gradient(to bottom,rgba(0,229,255,.22) 1px,transparent 1px);background-size:33.33% 33.33%}
+        .grid-overlay.show{display:block}
+        .split-line{position:absolute;top:0;bottom:0;width:2px;background:#00e5ff;left:50%;display:none;pointer-events:none;box-shadow:0 0 10px rgba(0,229,255,.8)}
+        .split-line.show{display:block}
+        .split-knob{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:28px;height:28px;border-radius:50%;background:#00e5ff;color:#000;font-weight:800;font-size:12px;display:flex;align-items:center;justify-content:center}
+        .overlay-badge{position:absolute;top:10px;left:10px;background:rgba(0,0,0,.65);padding:4px 10px;border-radius:20px;font-size:11px;color:#00e5ff;display:none}
+        .toast{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);background:rgba(17,23,34,.92);border:1px solid #00e5ff;color:#fff;padding:6px 14px;border-radius:999px;font-size:12px;opacity:0;transition:opacity .25s;pointer-events:none;white-space:nowrap;z-index:25}
+        .toast.show{opacity:1}
+        .controls{background:#111722;padding:8px 10px 12px;border-top:1px solid #202a3d;z-index:20}
+        .modes{display:flex;gap:6px;overflow-x:auto;padding-bottom:7px;margin-bottom:7px;border-bottom:1px solid #202a3d;scrollbar-width:none}
+        .modes::-webkit-scrollbar{display:none}
+        .modes button{flex:0 0 auto;padding:6px 11px;border:1px solid #29364f;background:#182132;color:#cbd5e1;border-radius:6px;font-size:11px;font-weight:600;cursor:pointer}
+        .modes button.active{background:#00e5ff;color:#000;border-color:#00e5ff}
+        .sliders{display:grid;grid-template-columns:repeat(3,1fr);gap:6px 10px;margin-bottom:8px}
+        .slider-group{display:flex;flex-direction:column;gap:2px}
+        .slider-group label{font-size:10px;color:#94a3b8;display:flex;justify-content:space-between}
+        input[type="range"]{width:100%;accent-color:#00e5ff;height:16px}
+        .action-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:5px;margin-bottom:5px}
+        .btn-action{padding:7px 3px;border:1px solid #2d3b54;border-radius:7px;font-size:10px;font-weight:600;cursor:pointer;background:#1a2436;color:#f8fafc;display:flex;flex-direction:column;align-items:center;gap:2px}
+        .btn-action span.icon{font-size:14px}
+        .btn-action.active{background:#00e5ff;color:#000;border-color:#00e5ff}
+        .btn-action.torch-on{background:#eab308;color:#000;border-color:#eab308}
+        .btn-action.rec-active{background:#ef4444;color:#fff;border-color:#ef4444}
+        .btn-action.primary{background:#2563eb;border-color:#3b82f6}
+        .drawer{display:none;position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:50;flex-direction:column;padding:16px;gap:12px}
+        .drawer.open{display:flex}
+        .drawer-head{display:flex;justify-content:space-between;align-items:center}
+        .drawer-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;overflow-y:auto}
+        .thumb-card{background:#131a26;border:1px solid #28354d;border-radius:8px;overflow:hidden;padding:6px;display:flex;flex-direction:column;gap:6px}
+        .thumb-card img,.thumb-card video{display:block;width:100%;height:130px;object-fit:cover;border-radius:5px}
+        .thumb-card a{text-align:center;background:#2563eb;color:#fff;text-decoration:none;font-size:11px;padding:5px;border-radius:5px}
     </style>
 </head>
 <body>
     <header>
-        <strong>FOG VISION CAM</strong>
-        <span class="status" id="status">INIT</span>
+        <h1><span class="rec-dot" id="recDot"></span> FOG VISION ULTRA</h1>
+        <div class="meta">
+            <span class="fps" id="fpsText">0 FPS</span>
+            <span class="status" id="statusText">● Starting...</span>
+        </div>
     </header>
-    <div class="viewport">
+
+    <div class="viewport" id="viewport">
         <video id="video" autoplay playsinline muted></video>
         <canvas id="canvas"></canvas>
-        <div class="diag" id="diag">Waiting for camera...</div>
+        <div class="grid-overlay" id="gridOverlay"></div>
+        <div class="split-line" id="splitLine"><div class="split-knob">↔</div></div>
+        <div class="overlay-badge" id="badgeText">ORIGINAL VIEW</div>
+        <div class="toast" id="toast">Saved</div>
     </div>
-    <div class="bar">
-        <button onclick="openCam('environment')">Start Back Cam</button>
-        <button class="sec" onclick="openCam('user')">Front Cam</button>
-        <button class="sec" onclick="toggleFilter()">Toggle Dehaze</button>
+
+    <div class="controls">
+        <div class="modes">
+            <button class="active" onclick="setMode('dehaze',this)">Clear Dehaze</button>
+            <button onclick="setMode('heavy',this)">Heavy Fog</button>
+            <button onclick="setMode('amber',this)">Yellow Cut</button>
+            <button onclick="setMode('edge',this)">Road Outline</button>
+            <button onclick="setMode('night',this)">Night Green</button>
+            <button onclick="setMode('thermal',this)">Thermal</button>
+            <button onclick="setMode('normal',this)">Normal</button>
+        </div>
+
+        <div class="sliders">
+            <div class="slider-group"><label>Contrast <span id="valContrast">185%</span></label><input type="range" id="contrast" min="100" max="360" value="185"></div>
+            <div class="slider-group"><label>Brightness <span id="valBright">88%</span></label><input type="range" id="brightness" min="40" max="170" value="88"></div>
+            <div class="slider-group"><label>Fog Cut <span id="valFog">25</span></label><input type="range" id="fogCut" min="0" max="85" value="25"></div>
+            <div class="slider-group"><label>Sharpness <span id="valSharp">35%</span></label><input type="range" id="sharp" min="0" max="100" value="35"></div>
+            <div class="slider-group"><label>Zoom <span id="valZoom">1.0x</span></label><input type="range" id="zoom" min="1" max="4" step="0.1" value="1"></div>
+            <div class="slider-group"><label>Res Scale <span id="valScale">0.75x</span></label><input type="range" id="scale" min="0.35" max="1" step="0.05" value="0.75"></div>
+        </div>
+
+        <div class="action-grid">
+            <button class="btn-action" id="btnTorch" onclick="toggleTorch()"><span class="icon">🔦</span>Torch</button>
+            <button class="btn-action primary" id="btnRec" onclick="toggleRecording()"><span class="icon">🎥</span>Rec</button>
+            <button class="btn-action" onclick="takeSnapshot()"><span class="icon">📸</span>Shot</button>
+            <button class="btn-action" id="btnFreeze" onclick="toggleFreeze()"><span class="icon">⏸</span>Freeze</button>
+            <button class="btn-action" id="btnSplit" onclick="toggleSplit()"><span class="icon">🌗</span>Split</button>
+            <button class="btn-action" onclick="switchCamera()"><span class="icon">🔄</span>Flip</button>
+        </div>
+
+        <div class="action-grid" style="grid-template-columns:repeat(5,1fr)">
+            <button class="btn-action" id="btnGrid" onclick="toggleGrid()"><span class="icon">📐</span>Grid</button>
+            <button class="btn-action" id="btnCompare"><span class="icon">👁</span>Hold Orig</button>
+            <button class="btn-action" onclick="toggleFullscreen()"><span class="icon">⛶</span>Full</button>
+            <button class="btn-action" onclick="openGallery()"><span class="icon">🗂</span>Gallery</button>
+            <button class="btn-action" onclick="resetAll()"><span class="icon">↺</span>Reset</button>
+        </div>
+    </div>
+
+    <div class="drawer" id="galleryDrawer">
+        <div class="drawer-head">
+            <h3>Session Captures (<span id="captureCount">0</span>)</h3>
+            <button class="modes button active" onclick="closeGallery()">Close</button>
+        </div>
+        <div class="drawer-grid" id="galleryGrid"></div>
     </div>
 
     <script>
         const video = document.getElementById('video');
         const canvas = document.getElementById('canvas');
-        const ctx = canvas.getContext('2d');
-        const statusEl = document.getElementById('status');
-        const diagEl = document.getElementById('diag');
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        const workCanvas = document.createElement('canvas');
+        const workCtx = workCanvas.getContext('2d', { willReadFrequently: true });
 
-        let stream = null;
+        const statusText = document.getElementById('statusText');
+        const fpsText = document.getElementById('fpsText');
+        const badgeText = document.getElementById('badgeText');
+        const recDot = document.getElementById('recDot');
+        const toast = document.getElementById('toast');
+        const viewport = document.getElementById('viewport');
+        const gridOverlay = document.getElementById('gridOverlay');
+        const splitLine = document.getElementById('splitLine');
+
+        const contrastInput = document.getElementById('contrast');
+        const brightnessInput = document.getElementById('brightness');
+        const fogCutInput = document.getElementById('fogCut');
+        const sharpInput = document.getElementById('sharp');
+        const zoomInput = document.getElementById('zoom');
+        const scaleInput = document.getElementById('scale');
+
+        const btnTorch = document.getElementById('btnTorch');
+        const btnRec = document.getElementById('btnRec');
+        const btnFreeze = document.getElementById('btnFreeze');
+        const btnSplit = document.getElementById('btnSplit');
+        const btnGrid = document.getElementById('btnGrid');
+        const btnCompare = document.getElementById('btnCompare');
+
         let facing = 'environment';
-        let dehaze = true;
+        let stream = null;
+        let currentMode = 'dehaze';
+        let showOriginal = false;
+        let isFrozen = false;
+        let isSplit = false;
+        let splitPos = 0.5;
+        let torchOn = false;
 
-        function logDiag(msg) {
-            diagEl.innerHTML = msg;
+        let mediaRecorder = null;
+        let recordedChunks = [];
+        let isRecording = false;
+        let captures = [];
+        let frames = 0;
+        let lastFpsTime = performance.now();
+
+        function showToast(msg) {
+            toast.innerText = msg;
+            toast.classList.add('show');
+            clearTimeout(showToast._t);
+            showToast._t = setTimeout(() => toast.classList.remove('show'), 1600);
         }
+
+        function updateLabels() {
+            document.getElementById('valContrast').innerText = contrastInput.value + '%';
+            document.getElementById('valBright').innerText = brightnessInput.value + '%';
+            document.getElementById('valFog').innerText = fogCutInput.value;
+            document.getElementById('valSharp').innerText = sharpInput.value + '%';
+            document.getElementById('valZoom').innerText = parseFloat(zoomInput.value).toFixed(1) + 'x';
+            document.getElementById('valScale').innerText = parseFloat(scaleInput.value).toFixed(2) + 'x';
+        }
+        [contrastInput, brightnessInput, fogCutInput, sharpInput, zoomInput, scaleInput].forEach(el => el.addEventListener('input', updateLabels));
+        updateLabels();
 
         async function openCam(mode) {
             facing = mode || facing;
             try {
-                if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-                    statusEl.textContent = 'NO API';
-                    logDiag('navigator.mediaDevices.getUserMedia available nahi hai. HTTPS check karein.');
-                    return;
-                }
-                if (stream) {
-                    stream.getTracks().forEach(t => t.stop());
-                }
-                statusEl.textContent = 'ASKING...';
-                logDiag('Requesting camera (' + facing + ')...');
+                if (stream) stream.getTracks().forEach(t => t.stop());
+                torchOn = false;
+                btnTorch.classList.remove('torch-on');
+                statusText.innerText = '● Asking...';
+                statusText.style.color = '#facc15';
 
                 stream = await navigator.mediaDevices.getUserMedia({
                     video: { facingMode: facing },
                     audio: false
                 });
-
                 video.srcObject = stream;
                 await video.play();
-
-                statusEl.textContent = 'LIVE';
-                statusEl.style.color = '#00ff88';
-                requestAnimationFrame(draw);
+                statusText.innerText = '● Live';
+                statusText.style.color = '#00ff88';
             } catch (err) {
-                statusEl.textContent = 'ERROR';
-                statusEl.style.color = '#ff4444';
-                logDiag('Error: ' + (err.name || '') + ' — ' + (err.message || err));
+                statusText.innerText = '● ' + (err.name || 'Error');
+                statusText.style.color = '#ff4444';
+                showToast(err.message || 'Camera error');
             }
         }
 
-        function toggleFilter() {
-            dehaze = !dehaze;
+        function switchCamera() {
+            openCam(facing === 'environment' ? 'user' : 'environment');
         }
 
-        function draw() {
-            if (video.readyState >= 2 && video.videoWidth > 0) {
-                if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
-                    canvas.width = video.videoWidth;
-                    canvas.height = video.videoHeight;
-                }
-                ctx.filter = dehaze ? 'contrast(210%) brightness(85%) saturate(130%)' : 'none';
-                ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-                logDiag(`OK | ${canvas.width}x${canvas.height} | Dehaze: ${dehaze ? 'ON' : 'OFF'}`);
+        async function toggleTorch() {
+            if (!stream) return;
+            const track = stream.getVideoTracks()[0];
+            const caps = track.getCapabilities ? track.getCapabilities() : {};
+            if (!caps.torch) return showToast('Torch not supported');
+            try {
+                torchOn = !torchOn;
+                await track.applyConstraints({ advanced: [{ torch: torchOn }] });
+                btnTorch.classList.toggle('torch-on', torchOn);
+            } catch (e) { showToast('Torch failed'); }
+        }
+
+        function setMode(mode, btn) {
+            currentMode = mode;
+            document.querySelectorAll('.modes button').forEach(b => b.classList.remove('active'));
+            if (btn) btn.classList.add('active');
+            const presets = {
+                normal:  [100, 100, 0,  0],
+                dehaze:  [185, 88,  25, 35],
+                heavy:   [270, 72,  50, 65],
+                amber:   [210, 92,  30, 40],
+                edge:    [260, 100, 35, 90],
+                night:   [220, 125, 20, 45],
+                thermal: [230, 105, 25, 30]
+            };
+            const [c, b, f, s] = presets[mode] || presets.dehaze;
+            contrastInput.value = c; brightnessInput.value = b; fogCutInput.value = f; sharpInput.value = s;
+            updateLabels();
+        }
+
+        function resetAll() {
+            zoomInput.value = 1; scaleInput.value = 0.75; isFrozen = false;
+            btnFreeze.classList.remove('active');
+            setMode('dehaze', document.querySelector('.modes button'));
+            showToast('Reset done');
+        }
+
+        function toggleFreeze() { isFrozen = !isFrozen; btnFreeze.classList.toggle('active', isFrozen); }
+        function toggleGrid() { gridOverlay.classList.toggle('show'); btnGrid.classList.toggle('active'); }
+        function toggleSplit() {
+            isSplit = !isSplit; splitLine.classList.toggle('show', isSplit); btnSplit.classList.toggle('active', isSplit);
+            showToast(isSplit ? 'Drag on video to split' : 'Split off');
+        }
+
+        function updateSplit(clientX) {
+            if (!isSplit) return;
+            const r = viewport.getBoundingClientRect();
+            splitPos = Math.max(0.08, Math.min(0.92, (clientX - r.left) / r.width));
+            splitLine.style.left = (splitPos * 100) + '%';
+        }
+        viewport.addEventListener('pointermove', e => { if (e.buttons === 1 || e.pointerType === 'touch') updateSplit(e.clientX); });
+        viewport.addEventListener('pointerdown', e => updateSplit(e.clientX));
+
+        const origOn = e => { e.preventDefault(); showOriginal = true; badgeText.style.display = 'block'; };
+        const origOff = e => { e.preventDefault(); showOriginal = false; badgeText.style.display = 'none'; };
+        btnCompare.addEventListener('mousedown', origOn);
+        btnCompare.addEventListener('mouseup', origOff);
+        btnCompare.addEventListener('mouseleave', origOff);
+        btnCompare.addEventListener('touchstart', origOn);
+        btnCompare.addEventListener('touchend', origOff);
+
+        function toggleFullscreen() {
+            if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+            else document.exitFullscreen?.().catch(() => {});
+        }
+
+        function addCapture(type, url, downloadName) {
+            captures.unshift({ type, url, downloadName });
+            document.getElementById('captureCount').innerText = captures.length;
+        }
+        function openGallery() {
+            const g = document.getElementById('galleryGrid');
+            g.innerHTML = captures.length ? '' : '<p style="color:#94a3b8">No captures yet.</p>';
+            captures.forEach(item => {
+                const c = document.createElement('div');
+                c.className = 'thumb-card';
+                const m = item.type === 'video' ? `<video src="${item.url}" controls muted></video>` : `<img src="${item.url}">`;
+                c.innerHTML = `${m}<a href="${item.url}" download="${item.downloadName}">Download</a>`;
+                g.appendChild(c);
+            });
+            document.getElementById('galleryDrawer').classList.add('open');
+        }
+        function closeGallery() { document.getElementById('galleryDrawer').classList.remove('open'); }
+
+        function takeSnapshot() {
+            const url = canvas.toDataURL('image/png');
+            const name = `fog-vision-${Date.now()}.png`;
+            addCapture('image', url, name);
+            const a = document.createElement('a'); a.href = url; a.download = name; a.click();
+            showToast('Snapshot saved');
+        }
+
+        function toggleRecording() {
+            if (!isRecording) {
+                const recStream = canvas.captureStream(30);
+                recordedChunks = [];
+                let opts = { mimeType: 'video/webm;codecs=vp9' };
+                if (!MediaRecorder.isTypeSupported(opts.mimeType)) opts = { mimeType: 'video/webm' };
+                mediaRecorder = new MediaRecorder(recStream, opts);
+                mediaRecorder.ondataavailable = e => { if (e.data.size > 0) recordedChunks.push(e.data); };
+                mediaRecorder.onstop = () => {
+                    const blob = new Blob(recordedChunks, { type: 'video/webm' });
+                    const url = URL.createObjectURL(blob);
+                    const name = `fog-vision-${Date.now()}.webm`;
+                    addCapture('video', url, name);
+                    const a = document.createElement('a'); a.href = url; a.download = name; a.click();
+                    showToast('Video saved');
+                };
+                mediaRecorder.start();
+                isRecording = true; btnRec.classList.add('rec-active');
+                btnRec.innerHTML = '<span class="icon">⏹</span>Stop'; recDot.style.display = 'inline-block';
             } else {
-                logDiag(`Stream attached, waiting frames... readyState=${video.readyState}`);
+                mediaRecorder.stop();
+                isRecording = false; btnRec.classList.remove('rec-active');
+                btnRec.innerHTML = '<span class="icon">🎥</span>Rec'; recDot.style.display = 'none';
             }
-            requestAnimationFrame(draw);
         }
 
-        window.addEventListener('error', (e) => {
-            statusEl.textContent = 'JS ERR';
-            logDiag('Window error: ' + e.message);
-        });
+        function thermalMap(r, g, b) {
+            const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+            if (lum < 0.25) return [lum * 120, 0, lum * 400];
+            if (lum < 0.55) return [(lum - 0.25) * 800, 0, 180 - (lum - 0.25) * 400];
+            if (lum < 0.8)  return [255, (lum - 0.55) * 900, 0];
+            return [255, 255, (lum - 0.8) * 1200];
+        }
 
-        openCam('environment');
-    </script>
-</body>
-</html>
+        function draw(now) {
+            frames++;
+            if (now - lastFpsTime >= 1000) { fpsText.innerText = frames + ' FPS'; frames = 0; lastFpsTime = now; }
+
+            if (video.readyState >= 2 && video.videoWidth > 0 && !isFrozen) {
+                const vw = video.videoWidth, vh = video.videoHeight;
+                const sc = parseFloat(scaleInput.value);
+                const w =
